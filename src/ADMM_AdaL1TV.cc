@@ -202,79 +202,54 @@ ADMM_AdaL1TV::solve (size_t maxiter, double tol)
 }
 
 /* Set up adaptive weighting for AdaL1TV */
-// wj = ( s / ( | dj | + eps))^gamma, where d = D * guide,
-// mm_real *guide is dsensitivity weighting guide model
-// s is a median of the active set:
-//     | beta_guide | < c1 * sigma, | D * beta_guide | < c2 * sigma
+// w_j = ( M / ( | d_j | + eps ) )^gamma,  d = [ I, Dx, Dy, Dz ] * guide
+// The two blocks are treated separately:
+//   block 0 (| beta |):                 M1, eps1, gamma0
+//   blocks 1..3 (| Dx, Dy, Dz beta |):  M2, eps2, gamma1
+// eps : lower bound of the effective non-zero elements, also the regularization of the denominator
+//       (the representative value of the zero level).
+// M   : representative value of the effective non-zero elements (given, M > eps).
+// gamma = ln (contrast) / ln (M / eps), so that the weight of a zero level element (x << eps) is
+//         (M / eps)^gamma = contrast  when the weight of an element x = M is 1.
+//         contrast = 1: gamma = 0 (no adaptation),  contrast <= 0: gamma = 1.
 void
-ADMM_AdaL1TV::setAdaptiveWeighting (double contrast, double sigma, const mm_real *guide_model, const double c1, const double c2)
+ADMM_AdaL1TV::setAdaptiveWeighting (double contrast, double eps1, double eps2, double M1, double M2,
+		const mm_real *guide_model)
 {
 	if (guide_model->m != n_)
 		throw std::runtime_error ("size of guide model incompatible.");
+	if (eps1 <= 0. || eps2 <= 0.)
+		throw std::runtime_error ("eps1 and eps2 must be positive.");
+	if (M1 <= eps1 || M2 <= eps2)
+		throw std::runtime_error ("M1 and M2 must be larger than eps1 and eps2.");
 
 	if (adap_w_) delete [] adap_w_;
-	size_t	size = k_ * n_;
-	adap_w_ = new double [size];
+	adap_w_ = new double [k_ * n_];
 
-	/*** construct base weight ***/
-	mm_real	*d = D_dot_y (guide_model); // = D * beta
+	/*** d = [ beta; Dx * beta; Dy * beta; Dz * beta ] of the guide ***/
+	mm_real	*d = D_dot_y (guide_model);
 
-	/*** scaling: scale weight by the mean of nonzero | vk | ***/
+	for (int blk = 0; blk < 2; blk++) {
+		const size_t	first = (blk == 0) ? 0 : n_;
+		const size_t	size = (blk == 0) ? n_ : (k_ - 1) * n_;
+		const double	eps = (blk == 0) ? eps1 : eps2;
+		const double	M = (blk == 0) ? M1 : M2;
 
-	// | beta |
-	double	*absd = new double [n_];
-	for (size_t i = 0; i < n_; i++) absd[i] = fabs (d->data[i]);
-	LAPACKE_dlasrt ('D', (MKL_INT) n_, absd);
-	size_t	count = 0;
-	for (size_t i = 0; i < n_; i++) {
-		if (absd[i] <= c1 * sigma) break;
-		count++;
-	}
-	if (count == 0)
-		throw std::runtime_error ("No elements exceed the threshold (c1 * sigma). Cannot compute median.");
-	double	median = absd[count / 2];
+		size_t	count = 0;	// number of elements larger than eps (information only)
+		for (size_t i = first; i < first + size; i++)
+			if (std::fabs (d->data[i]) > eps) count++;
 
-	double	gamma0 = (contrast > 0.) ? std::log (contrast) / std::log (median / (c1 * sigma)) : 1.;
-	std::cout << "0: count = " << count << ", median = " << median << ", eps = "
-	<< c1 * sigma << ", gamma0 = " << gamma0 << std::endl;
+		const double	gamma = (contrast > 0.) ? std::log (contrast) / std::log (M / eps) : 1.;
+		std::cout << blk << ": count = " << count << ", M = " << M << ", eps = " << eps
+			<< ", gamma" << blk << " = " << gamma << std::endl;
 
-	// Adaptive weighting for | beta |
 #pragma omp parallel for
-	for (size_t i = 0; i < n_; i++) {
-		// wj = s / (| d_guide_j | + eps )^gamma
-		double	val = median / (fabs (d->data[i]) + c1 * sigma);
-		adap_w_[i] = pow (val, gamma0);
+		for (size_t i = first; i < first + size; i++) {
+			// w_j = ( M / (| d_guide_j | + eps) )^gamma
+			const double	val = M / (std::fabs (d->data[i]) + eps);
+			adap_w_[i] = std::pow (val, gamma);
+		}
 	}
-
-	delete [] absd;
-
-	// | D * beta |
-	size = (k_ - 1) * n_;
-	absd = new double [size];
-	for (size_t i = 0; i < size; i++) absd[i] = fabs (d->data[i + n_]);
-	LAPACKE_dlasrt ('D', (MKL_INT) (k_ - 1) * n_, absd);
-	count = 0;
-	for (size_t i = 0; i < (k_ - 1) * n_; i++) {
-		if (absd[i] <= c2 * sigma) break;
-		count++;
-	}
-	if (count == 0)
-		throw std::runtime_error ("No elements exceed the threshold (c2 * sigma). Cannot compute median.");
-	median = absd[count / 2];
-
-	double	gamma1 = (contrast > 0) ? std::log (contrast) / std::log (median / (c2 * sigma)) : 1.;
-	std::cout << "1: count = " << count << ", median = " << median << ", eps = "
-	<< c2 * sigma << ", gamma1 = " << gamma1 << std::endl;
-
-	// Adaptive weighting for |W * D * beta |
-#pragma omp parallel for
-	for (size_t i = n_; i < k_ * n_; i++) {
-		// wj = s / (| d_guide_j | + eps )^gamma
-		double	val = median / (fabs (d->data[i]) + c2 * sigma);
-		adap_w_[i] = pow (val, gamma1);
-	}
-
-	delete [] absd;
 
 	mm_real_free (d);
 
@@ -643,4 +618,3 @@ ADMM_AdaL1TV::solve_with_SMW (mm_real *b, mm_real *x)
 	mm_real_memcpy (x, r);
 	mm_real_free (r);
 }
-

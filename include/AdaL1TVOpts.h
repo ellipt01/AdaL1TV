@@ -75,10 +75,16 @@ public:
 	double		log10_lambda;
 	double		lambda;
 	std::string	guidefn;
-	double		sigma = 1.;
-	double		c1 = 0.1;
-	double		c2 = 0.1;
-	
+
+	// Thresholds eps (lower bound of the effective non-zero elements, also the regularization of the
+	// denominator of the adaptive weights) and the representative values M of the effective non-zero
+	// elements of the guide model: 1: | beta |, 2: | D beta |  (absolute values, same units as the model).
+	// Both are read from the guide model (select_eps.py) and required with -g.
+	double		eps1 = 0.;
+	double		eps2 = 0.;
+	double		M1 = 0.;
+	double		M2 = 0.;
+
 	double		contrast = -1.;
 public:
 	AdaL1TVOpts () = default;
@@ -87,7 +93,8 @@ public:
 	void		finalize () override;
 
 protected:
-	std::vector <double>	sigmas_ = {1., 0.1, 0.1};
+	std::vector <double>	epss_;   // -e eps1/eps2
+	std::vector <double>	Ms_;     // -m M1/M2
 };
 
 

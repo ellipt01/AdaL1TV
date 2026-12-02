@@ -73,7 +73,7 @@ AdaL1TV::start_ADMM (mm_real *f, mm_real *K)
 		fclose (fp);
 		if (!guide_model)
 			throw std::runtime_error ("cannot read guide model file " + aopts_.guidefn);
-		a->setAdaptiveWeighting (aopts_.contrast, aopts_.sigma, guide_model, aopts_.c1, aopts_.c2);
+		a->setAdaptiveWeighting (aopts_.contrast, aopts_.eps1, aopts_.eps2, aopts_.M1, aopts_.M2, guide_model);
 		mm_real_free (guide_model);
 	}
 
@@ -113,6 +113,10 @@ AdaL1TV::export_settings (FILE *stream)
 	if (adaptive) {
 		fprintf (stream, "# guide model file name:        %s\n", aopts_.guidefn.c_str ());
 		fprintf (stream, "# penalty contrast:             %.3f\n", aopts_.contrast);
+		fprintf (stream, "# non-zero thresholds:\n");
+		fprintf (stream, "# eps1, eps2:                   %.4e, %.4e\n", aopts_.eps1, aopts_.eps2);
+		fprintf (stream, "# representative values:\n");
+		fprintf (stream, "# M1, M2:                       %.4e, %.4e\n", aopts_.M1, aopts_.M2);
 	}
 	fprintf (stream, "# verbose mode:                 %s\n", opts_.verbose ? "true" : "false");
 	fprintf (stream, "#################################################################\n");

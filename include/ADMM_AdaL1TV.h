@@ -49,11 +49,15 @@ public:
 	ADMM_AdaL1TV (size_t m, size_t n, double lambda);
 	~ADMM_AdaL1TV ();
 
-	// Set adaptive weighting parameter contrast and initial model
-	// gamma is computed by gamma = log(contrast) / (M / (c1 * sigma)) automatically,
-	// where M is median of non-zero model parameters
-	void		setAdaptiveWeighting (double contrast, double sigma, const mm_real *guide_model,
-				const double c1 = 0.1, const double c2 = 0.01);
+	// Set the adaptive weights from the guide model:  w_j = ( M / ( |d_j| + eps ) )^gamma,
+	// d = [ I, Dx, Dy, Dz ] * guide_model.  The block of | beta | (eps1, M1) and the block of | D * beta |
+	// (eps2, M2) are treated separately.
+	//   eps1, eps2 : thresholds of the effective non-zero elements (absolute values; also used as the
+	//                regularization of the denominator)
+	//   M1, M2     : representative values of the effective non-zero elements (M > eps)
+	//   gamma      = ln (contrast) / ln (M / eps)   (contrast = 1: no adaptation, contrast <= 0: gamma = 1)
+	void		setAdaptiveWeighting (double contrast, double eps1, double eps2, double M1, double M2,
+				const mm_real *guide_model);
 
 	// Set TV regularization parameters and differential operators
 	void		setTVRegularization (double mu, size_t nx, size_t ny, size_t nz);
@@ -101,4 +105,3 @@ private:
 };
 
 #endif // _ADMM_ADA_L1_TV_H_
-

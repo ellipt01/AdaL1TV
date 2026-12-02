@@ -129,7 +129,7 @@ L1L2Opts::finalize ()
 	}
 }
 
-// Register the common options plus the AdaL1TV-specific options (guide model, sigma, contrast).
+// Register the common options plus the AdaL1TV-specific options (guide model, eps, M, contrast).
 void
 AdaL1TVOpts::addTo (CLI::App &app)
 {
@@ -141,33 +141,51 @@ AdaL1TVOpts::addTo (CLI::App &app)
 
 	app.add_option ("-g,--guide", guidefn,
 		"Guide model file name.\n"
-		"If not specified, the -s and -c options are ignored and plain L1TV is performed.")
+		"If not specified, the -e, -m and -c options are ignored and plain L1TV is performed.")
 		->type_name ("FILE");
 
-	std::ostringstream	os;
-	os << sigma << "/" << c1 << "/" << c2;
-	app.add_option ("-s,--sigma", sigmas_,
-		"Thresholds for non-zero elements (c1*sigma, c2*sigma): sigma/c1/c2.\n"
-		"Used only when -g is specified.")
+	app.add_option ("-e,--eps", epss_,
+		"Thresholds of the effective non-zero elements: eps1/eps2\n"
+		"(eps1 for |beta|, eps2 for |D beta| of the guide model, absolute values in the units of the model).\n"
+		"Also used as the regularization of the denominator of the adaptive weights.\n"
+		"Required with -g.")
 		->delimiter ('/')
-		->expected (3)
-		->default_str (os.str ());
-	os.str ("");
-	os.clear ();
+		->expected (2)
+		->type_name ("EPS1/EPS2");
 
-	app.add_option ("-c,--contrast", contrast, "Contrast ratio between zero and non-zero grid cells\n"
+	app.add_option ("-m,--repr", Ms_,
+		"Representative values of the effective non-zero elements: M1/M2\n"
+		"(M1 for |beta|, M2 for |D beta| of the guide model, absolute values in the units of the model).\n"
+		"Required with -g.")
+		->delimiter ('/')
+		->expected (2)
+		->type_name ("M1/M2");
+
+	app.add_option ("-c,--contrast", contrast, "Contrast ratio R between zero and non-zero grid cells\n"
+		"(weight exponent gamma = ln R / ln (M / eps) for each block; R = 1: no adaptation).\n"
 		"If <= 0 is specified, weight exponent gamma is set to 1.\n"
 		"Used only when -g is specified.")
 		->capture_default_str ();
 }
 
-// Validate the common values and unpack sigma, c1, and c2.
+// Validate the common values and unpack eps1, eps2, M1, M2.
 void
 AdaL1TVOpts::finalize ()
 {
 	CommonOpts::finalize ();
 	lambda = std::pow (10., log10_lambda);
-	sigma = sigmas_[0];
-	c1 = sigmas_[1];
-	c2 = sigmas_[2];
+
+	if (!guidefn.empty ()) {
+		if (epss_.size () != 2) throw std::runtime_error ("-e eps1/eps2 is required with -g.");
+		if (Ms_.size () != 2) throw std::runtime_error ("-m M1/M2 is required with -g.");
+		eps1 = epss_[0];
+		eps2 = epss_[1];
+		M1 = Ms_[0];
+		M2 = Ms_[1];
+		if (eps1 <= 0. || eps2 <= 0.) throw std::runtime_error ("-e: eps1 and eps2 must be > 0.");
+		if (M1 <= eps1 || M2 <= eps2) throw std::runtime_error ("-m: M1 and M2 must be larger than eps1 and eps2.");
+	}
+
+	if (contrast > 0. && contrast < 1.)
+		throw std::runtime_error ("-c: contrast must be >= 1 (R < 1 would penalize large elements more than zero ones).");
 }
