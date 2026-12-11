@@ -13,6 +13,8 @@ class L1L2 {
 protected:
 	const CommonOpts	&opts_;			// L1L2Opts -> CommonOpts
 
+	double		*wd_ = nullptr;		// data weighting Wd_i = rho / sigma_i (nullptr: none)
+
 	data_array	*data_ = nullptr;		// Observed data array
 	MagKernel	*magker_ = nullptr;
 

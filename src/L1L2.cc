@@ -1,4 +1,8 @@
 #include <iostream>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <stdexcept>
@@ -16,36 +20,114 @@
 
 L1L2::~L1L2()
 {
+	if (wd_) delete [] wd_;
 	if (magker_) delete magker_;
 	if (admm_) delete admm_;
 }
+
+// Counts number of fields of the first data row of infn (4: x y z f, 5: x y z f err)
+static size_t
+count_fields (const std::string &infn)
+{
+	std::ifstream	ifs (infn);
+	std::string		line;
+	while (std::getline (ifs, line)) {
+		std::istringstream	iss (line);
+		std::string	tok;
+		if (!(iss >> tok) || tok[0] == '#' || tok[0] == '%') continue;
+		size_t	n = 1;
+		while (iss >> tok) n++;
+		return n;
+	}
+	return 0;
+}
+
+// Counts number of data
+static size_t
+count_data (const std::string &infn)
+{
+	std::ifstream	ifs (infn);
+	std::string		line;
+	size_t			n = 0;
+	while (std::getline (ifs, line)) {
+		std::istringstream	iss (line);
+		std::string	tok;
+		if (!(iss >> tok) || tok[0] == '#' || tok[0] == '%') continue;
+		n++;
+	}
+	return n;
+}
+
 
 // Run L1-L2 ADMM inversion
 void
 L1L2::solve ()
 {
-	FILE* fp = fopen (opts_.infn.c_str (), "r");         // Open data file
-	if (!fp) throw std::runtime_error ("Cannot open specified input file " + opts_.infn);
-	data_ = fread_data_array (fp);
-	for (size_t i = 0; i < data_->n; i++) data_->z[i] *= -1.;
-	fclose (fp);
+	const size_t	m = count_data (opts_.infn);
+	if (m == 0) throw std::runtime_error ("data file empty.");
+	const size_t	nf = count_fields (opts_.infn);
+	if (nf != 4 && nf != 5) throw std::runtime_error ("invalid data fields (4 or 5 expected)");
+
+	data_ = data_array_new (m);
+	if (wd_) { delete [] wd_; wd_ = nullptr; }
+	if (nf == 5) wd_ = new double [m];
+
+	std::ifstream	ifs (opts_.infn);
+	std::string	line;
+	size_t		row = 0;
+	while (row < m && std::getline (ifs, line)) {
+		std::istringstream	iss (line);
+		std::string		tok;
+		if (!(iss >> tok) || tok[0] == '#' || tok[0] == '%') continue;
+		std::istringstream	rec (line);
+		double	x, y, z, val, err;
+		if (!(rec >> x >> y >> z >> val))
+			throw std::runtime_error ("cannot parse a data row: " + line);
+		if (nf == 5) {
+			if (!(rec >> err) || !(err > 0.))
+				throw std::runtime_error ("sigma (5th field) must be a positive number: " + line);
+			wd_[row] = err;			// sigma for now
+		}
+		data_->x[row] = x;
+		data_->y[row] = y;
+		data_->z[row] = -z;
+		data_->data[row] = val;
+		row++;
+	}
+	if (row != m) throw std::runtime_error ("number of data differs from count_data()");
+
+	if (wd_) {					// Wd = rho / sigma_i,  rho = (mean sigma^-2)^(-1/2)
+		double	s2 = 0.;
+		for (size_t i = 0; i < m; i++) s2 += 1. / (wd_[i] * wd_[i]);
+		const double	rho = std::sqrt (m / s2);
+		for (size_t i = 0; i < m; i++) {
+			wd_[i] = rho / wd_[i];
+			data_->data[i] *= wd_[i];	// f' = Wd * f
+		}
+		std::cerr << "# data weighting: rho = " << rho << std::endl;
+	}
 
 	// Create RHS vector as mm_real view
 	f_ = mm_real_view_array (MM_REAL_DENSE, MM_REAL_GENERAL, data_->n, 1, data_->n, data_->data);
 
 	// Compute sensitivity (kernel) matrix
-	magker_ = new MagKernel (opts_.exf_inc, opts_.exf_dec, opts_.mgz_inc, opts_.mgz_dec);
-	magker_->setRange (opts_.nx, opts_.ny, opts_.nz, opts_.xx.data (), opts_.yy.data (), opts_.zz.data (), 1000.);
-	if (!opts_.terrainfn.empty ()) set_terrain (opts_.terrainfn.c_str ());
+    magker_ = new MagKernel (opts_.exf_inc, opts_.exf_dec, opts_.mgz_inc, opts_.mgz_dec);
+    magker_->setRange (opts_.nx, opts_.ny, opts_.nz, opts_.xx.data (), opts_.yy.data (), opts_.zz.data (), 1000.);
+    if (!opts_.terrainfn.empty ()) set_terrain (opts_.terrainfn.c_str ());
 
-	fp = fopen ("grid.data", "w");
-	if (fp) {
-		fwrite_grid (fp, magker_->getGrid ());
-		fclose (fp);
-	}
+    FILE	*fp = fopen ("grid.data", "w");
+    if (fp) {
+        fwrite_grid (fp, magker_->getGrid ());
+        fclose (fp);
+    }
 
 	magker_->setData (data_);
 	K_ = magker_->getKernel ();
+	if (wd_) {					// K' = Wd * K
+#pragma omp parallel for
+		for (size_t j = 0; j < (size_t) K_->n; j++)
+			for (size_t i = 0; i < (size_t) K_->m; i++) K_->data[i + j * K_->m] *= wd_[i];
+	}
 
 	// Start ADMM iteration
 	start_ADMM (f_, K_);
@@ -74,7 +156,8 @@ L1L2::exportResults(const char* ofn_model, const char* ofn_recovered)
 	if (!fp) throw std::runtime_error ("Cannot open file " + std::string (ofn_recovered));
 
 	for (int i = 0; i < data_->n; i++) {
-		fprintf (fp, "%.4e\t%.4e\t%.4e\t%.6e\n", data_->x[i], data_->y[i], -data_->z[i], h->data[i]);
+		fprintf (fp, "%.4e\t%.4e\t%.4e\t", data_->x[i], data_->y[i], -data_->z[i]);
+		fprintf (fp, "%.6e\n", (wd_) ? h->data[i] / wd_[i] : h->data[i]);
 	}
 	fclose (fp);
 	mm_real_free (h);
@@ -153,8 +236,8 @@ L1L2::export_settings (FILE* stream)
 		fprintf (stream, "# alpha:                        %.4f\n", lo.alpha);
 		fprintf (stream, "# log10(lambda):                %.4f\n", lo.log10_lambdas_[0]);
 	} else {
-		fprintf (stream, "# log10(lambda1):                %.4f\n", lo.log10_lambdas_[0]);
-		fprintf (stream, "# log10(lambda2):                %.4f\n", lo.log10_lambdas_[1]);
+		fprintf (stream, "# log10(lambda1):               %.4f\n", lo.log10_lambdas_[0]);
+		fprintf (stream, "# log10(lambda2):               %.4f\n", lo.log10_lambdas_[1]);
 	}
 	fprintf (stream, "# verbose mode:                 %s\n", (opts_.verbose) ? "true" : "false");
 	fprintf (stream, "#################################################################\n");
