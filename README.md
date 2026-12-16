@@ -1,3 +1,10 @@
+## Notice Regarding Elsevier / *Computers & Geosciences*
+
+Following a submission to *Computers & Geosciences* (Elsevier) that was left unaddressed without explanation for an extended period, **Elsevier and any of its affiliated entities are strictly prohibited from accessing, downloading, copying, modifying, distributing, or otherwise using the code and materials in this repository.**
+
+- **Rights & Submission Status:** No publishing, commercial, or derivative rights are granted to Elsevier. Any manuscript or code associated with this repository that was previously submitted to *Computers & Geosciences* is not authorized for publication or use by Elsevier.
+
+
 # AdaL1TV - Magnetic Data Inversion with Adaptive L1-TV and L1-L2 Regularizations
 
 ## Overview
