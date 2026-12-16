@@ -115,4 +115,12 @@ When the program finishes successfully, it writes the following files:
 * `w.vec`: The sensitivity weights, in `mm_real` format.
 
 ## License
-GPL.
+## License & Usage Restriction
+
+This project is licensed under the terms of the **GNU General Public License v3.0 (GPL-3.0)**, **WITH THE FOLLOWING STRICT EXCEPTION:**
+
+> **Prohibition on Elsevier:**  
+> Notwithstanding any terms of the GPL-3.0, **Elsevier B.V., *Computers & Geosciences*, and any of their parent companies, subsidiaries, affiliates, editors, or automated systems are strictly prohibited from accessing, downloading, executing, copying, modifying, distributing, or using this software and its associated materials in any manner.**
+>
+> This restriction is imposed due to Elsevier's prolonged neglect and failure to respond regarding a prior manuscript submission without any explanation. No rights or licenses are granted to Elsevier under any circumstances.
+
