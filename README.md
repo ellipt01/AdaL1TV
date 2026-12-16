@@ -1,10 +1,3 @@
-## Notice Regarding Elsevier / *Computers & Geosciences*
-
-Following a submission to *Computers & Geosciences* (Elsevier) that was left unaddressed without explanation for an extended period, **Elsevier and any of its affiliated entities are strictly prohibited from accessing, downloading, copying, modifying, distributing, or otherwise using the code and materials in this repository.**
-
-- **Rights & Submission Status:** No publishing, commercial, or derivative rights are granted to Elsevier. Any manuscript or code associated with this repository that was previously submitted to *Computers & Geosciences* is not authorized for publication or use by Elsevier.
-
-
 # AdaL1TV - Magnetic Data Inversion with Adaptive L1-TV and L1-L2 Regularizations
 
 ## Overview
@@ -115,12 +108,4 @@ When the program finishes successfully, it writes the following files:
 * `w.vec`: The sensitivity weights, in `mm_real` format.
 
 ## License
-## License & Usage Restriction
-
-This project is licensed under the terms of the **GNU General Public License v3.0 (GPL-3.0)**, **WITH THE FOLLOWING STRICT EXCEPTION:**
-
-> **Prohibition on Elsevier:**  
-> Notwithstanding any terms of the GPL-3.0, **Elsevier B.V., *Computers & Geosciences*, and any of their parent companies, subsidiaries, affiliates, editors, or automated systems are strictly prohibited from accessing, downloading, executing, copying, modifying, distributing, or using this software and its associated materials in any manner.**
->
-> This restriction is imposed due to Elsevier's prolonged neglect and failure to respond regarding a prior manuscript submission without any explanation. No rights or licenses are granted to Elsevier under any circumstances.
-
+GPL.
