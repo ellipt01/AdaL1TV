@@ -76,7 +76,7 @@ ADMM_AdaL1TV::setTVRegularization (double mu, size_t nx, size_t ny, size_t nz)
 		}
 		// row scaling: D -> Ws * D, Ws = geometric mean of adjacent sensitivity weights
 		auto row_scale = [&] (mm_real *D, size_t stride, size_t len) {
-	#pragma omp parallel for
+#pragma omp parallel for
 			for (size_t j = 0; j < D->n; j++) {
 				for (size_t p = D->p[j]; p < D->p[j + 1]; p++) {
 					const size_t	r = D->i[p];	// row r: edge r -> r + stride (or boundary row)

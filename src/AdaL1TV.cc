@@ -1,5 +1,9 @@
 #include <iostream>
 #include <string>
+#include <vector>
+#include <algorithm> // std::sort
+#include <cmath>     // std::fabs
+#include <numeric>   // std::accumulate
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +20,35 @@
 #include "ADMM_AdaL1TV.h"
 #include "L1L2.h"
 #include "AdaL1TV.h"
+
+/****** static functions ******/
+// Store elements that exceed eps (a[i] > eps) in vector, and sorted
+static std::vector <double>
+sorted_abs_above (const double *a, size_t n, double eps = 0.)
+{
+	std::vector <double>	y;
+	for (size_t i = 0; i < n; i++) if (std::fabs (a[i]) > eps) y.push_back (std::fabs (a[i]));
+	std::sort (y.begin (), y.end ());
+	return y;
+}
+
+// Evaluate Median of the sorted y
+static double
+median (const std::vector <double> &y)
+{
+	size_t	n = y.size ();
+	return n % 2 ? y[n / 2] : 0.5 * (y[n / 2 - 1] + y[n / 2]);
+}
+
+// Mass-weighted median of the sorted y
+static double
+mass_median (const std::vector <double> &y)
+{
+	double	half = 0.5 * std::accumulate (y.begin (), y.end (), 0.);
+	size_t	r = 0;
+	for (double cs = 0.; (cs += y[r]) < half; ) r++;
+	return y[r];
+}
 
 /****** public ******/
 
