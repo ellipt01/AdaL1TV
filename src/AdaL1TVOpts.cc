@@ -14,6 +14,11 @@ CommonOpts::addTo (CLI::App &app)
 		->type_name ("FILE")
 		->required ();
 
+	app.add_option ("-e,--error_floor", err_floor,
+		"Error floor added to the data errors (nT): sigma = floor + err.\n"
+		"Valid only when the input data contain noise information.\n")
+		->capture_default_str ();
+
 	app.add_option ("-n,--numgrd", numgrd_, "Number of grid cells: nx/ny/nz")
 		->delimiter ('/')
 		->expected (3)

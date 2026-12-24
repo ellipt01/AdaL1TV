@@ -12,6 +12,8 @@ public:
 	std::string	infn;
 	std::string	terrainfn;
 
+	double		err_floor = 0.1;
+
 	int			nx = 0;
 	int			ny = 0;
 	int			nz = 0;

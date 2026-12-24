@@ -86,7 +86,7 @@ L1L2::solve ()
 		if (nf == 5) {
 			if (!(rec >> err) || !(err > 0.))
 				throw std::runtime_error ("sigma (5th field) must be a positive number: " + line);
-			wd_[row] = err;			// sigma for now
+			wd_[row] = 1. / (opts_.err_floor + err); // sigma for now
 		}
 		data_->x[row] = x;
 		data_->y[row] = y;
@@ -95,7 +95,7 @@ L1L2::solve ()
 		row++;
 	}
 	if (row != m) throw std::runtime_error ("number of data differs from count_data()");
-
+/*
 	if (wd_) {					// Wd = rho / sigma_i,  rho = (mean sigma^-2)^(-1/2)
 		double	s2 = 0.;
 		for (size_t i = 0; i < m; i++) s2 += 1. / (wd_[i] * wd_[i]);
@@ -105,6 +105,7 @@ L1L2::solve ()
 		}
 		std::cerr << "# data weighting: rho = " << rho << std::endl;
 	}
+*/
 
 	// Create RHS vector as mm_real view
 	f_ = mm_real_view_array (MM_REAL_DENSE, MM_REAL_GENERAL, data_->n, 1, data_->n, data_->data);
