@@ -39,7 +39,7 @@ public:
 
 protected:
 	void			set_terrain (const char *fn);
-	virtual void	start_ADMM (mm_real *f, mm_real *K);
+	virtual void	start_ADMM (mm_real *f, mm_real *K, double *wd);
 	virtual void	export_settings (FILE *stream);
 };
 

@@ -30,7 +30,7 @@ public:
 	void		exportObjective (FILE *stream);
 
 protected:
-	void		start_ADMM (mm_real *f, mm_real *K) override;
+	void		start_ADMM (mm_real *f, mm_real *K, double *wd) override;
 	void		export_settings (FILE *stream) override;
 };
 

@@ -79,7 +79,7 @@ public:
 	ADMM (size_t m, size_t n, double lambda1, double lambda2);
 
 	// Setup linear system: normalize matrix if requested
-	void		setupLinearSystem (mm_real *f, mm_real *X, bool do_normalize);
+	void		setupLinearSystem (mm_real *f, mm_real *X, bool do_normalize, double *wd = nullptr);
 
 	// Enable L1-L2 regularization with penalty parameter μ
 	void		setL1L2Regularization (double mu);

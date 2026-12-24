@@ -102,7 +102,6 @@ L1L2::solve ()
 		const double	rho = std::sqrt (m / s2);
 		for (size_t i = 0; i < m; i++) {
 			wd_[i] = rho / wd_[i];
-			data_->data[i] *= wd_[i];	// f' = Wd * f
 		}
 		std::cerr << "# data weighting: rho = " << rho << std::endl;
 	}
@@ -123,14 +122,8 @@ L1L2::solve ()
 
 	magker_->setData (data_);
 	K_ = magker_->getKernel ();
-	if (wd_) {					// K' = Wd * K
-#pragma omp parallel for
-		for (size_t j = 0; j < (size_t) K_->n; j++)
-			for (size_t i = 0; i < (size_t) K_->m; i++) K_->data[i + j * K_->m] *= wd_[i];
-	}
-
 	// Start ADMM iteration
-	start_ADMM (f_, K_);
+	start_ADMM (f_, K_, wd_);
 }
 
 // Export recovered anomaly and model
@@ -188,7 +181,7 @@ L1L2::set_terrain (const char *fn)
 
 // Start ADMM solver with given RHS and kernel
 void
-L1L2::start_ADMM (mm_real* f, mm_real* K)
+L1L2::start_ADMM (mm_real* f, mm_real* K, double *wd)
 {
 	size_t m = f->m;
 	size_t n = K->n;
@@ -198,7 +191,7 @@ L1L2::start_ADMM (mm_real* f, mm_real* K)
 
 	if (opts_.verbose) admm_->setVerbose ();
 
-	admm_->setupLinearSystem (f, K, true);
+	admm_->setupLinearSystem (f, K, true, wd);
 	admm_->setL1L2Regularization (opts_.mu);
 	if (opts_.nu > 0.) admm_->setBoundConstraint (opts_.nu, opts_.lower, opts_.upper);
 

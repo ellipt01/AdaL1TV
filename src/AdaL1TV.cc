@@ -84,7 +84,7 @@ AdaL1TV::exportObjective (FILE *stream)
 
 // Start ADMM iteration until convergence
 void
-AdaL1TV::start_ADMM (mm_real *f, mm_real *K)
+AdaL1TV::start_ADMM (mm_real *f, mm_real *K, double *wd)
 {
 	size_t m = f->m;
 	size_t n = K->n;

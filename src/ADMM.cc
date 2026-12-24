@@ -44,7 +44,7 @@ ADMM::~ADMM ()
 
 // Setup the linear system f = X * beta
 void
-ADMM::setupLinearSystem (mm_real *f, mm_real *X, bool do_normalize)
+ADMM::setupLinearSystem (mm_real *f, mm_real *X, bool do_normalize, double *wd)
 {
 	if (f->m != X->m) throw std::runtime_error ("matrix and vector size do not match.");
 	if (f->m != m_)   throw std::runtime_error ("size of data vector f is incompatible.");
@@ -56,6 +56,15 @@ ADMM::setupLinearSystem (mm_real *f, mm_real *X, bool do_normalize)
 	if (do_normalize) {
 		if (w_) mm_real_free (w_);
 		w_ = normalize_matrix (X_);
+	}
+	if (wd) {
+		size_t	m = f_->m, n = X_->n;
+		for (size_t i = 0; i < m; i++) f_->data[i] *= wd[i];
+#pragma omp parallel for
+		for (size_t j = 0; j < n; j++) {
+			for (size_t i = 0; i < m; i++) X_->data[i + j * m] *= wd[i];
+//			for (size_t j = 0; j < (size_t) K_->n; j++) K_->data[i + j * K_->m] *= wd_[i];
+		}
 	}
 
 	// Allocate model vector and its backup
