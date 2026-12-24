@@ -10,13 +10,14 @@
 void
 CommonOpts::addTo (CLI::App &app)
 {
-	app.add_option ("-f,--infile", infn, "Input magnetic anomaly data file")
+	app.add_option ("-f,--infile", infn, "Input magnetic anomaly data file\n"
+		"Format: x(NS), y(EW), z(depth, km), f(nT) [, data error(nT)]")
 		->type_name ("FILE")
 		->required ();
 
 	app.add_option ("-e,--error_floor", err_floor,
 		"Error floor added to the data errors (nT): sigma = floor + err.\n"
-		"Valid only when the input data contain noise information.\n")
+		"Valid only when the input data file contains the error [5th column].\n")
 		->capture_default_str ();
 
 	app.add_option ("-n,--numgrd", numgrd_, "Number of grid cells: nx/ny/nz")
