@@ -1,6 +1,7 @@
 #include <iostream>
 #include <vector>
 #include <algorithm>
+#include <numeric>
 #include <stdexcept>
 #include <limits>
 #include <cmath>
@@ -12,6 +13,35 @@
 #include "PardisoSolver.h"
 #include "ADMM.h"
 #include "ADMM_AdaL1TV.h"
+
+/****** static functions ******/
+// Store elements that exceed eps (a[i] > eps) in vector, and sorted
+static std::vector <double>
+sorted_abs_above (const double *a, size_t n, double eps = 0.)
+{
+	std::vector <double>	y;
+	for (size_t i = 0; i < n; i++) if (std::fabs (a[i]) > eps) y.push_back (std::fabs (a[i]));
+	std::sort (y.begin (), y.end ());
+	return y;
+}
+
+// Evaluate Median of the sorted y
+static double
+median (const std::vector <double> &y)
+{
+	size_t	n = y.size ();
+	return n % 2 ? y[n / 2] : 0.5 * (y[n / 2 - 1] + y[n / 2]);
+}
+
+// Mass-weighted median of the sorted y
+static double
+mass_median (const std::vector <double> &y)
+{
+	double	half = 0.5 * std::accumulate (y.begin (), y.end (), 0.);
+	size_t	r = 0;
+	for (double cs = 0.; (cs += y[r]) < half; ) r++;
+	return y[r];
+}
 
 /****** public ******/
 // Destructor: release allocated memory and resources
@@ -95,17 +125,7 @@ ADMM_AdaL1TV::setTVRegularization (double mu, size_t nx, size_t ny, size_t nz)
 	mm_real	*Lx; // = Dx.T * Dx
 	mm_real	*Ly; // = Dy.T * Dy
 	mm_real	*Lz; // = Dz.T * Dz
-/*
-	if (w_) {
-		Lx = diff_->createColWeightedLaplacianX (nx, ny, nz, w_->data);
-		Ly = diff_->createColWeightedLaplacianY (nx, ny, nz, w_->data);
-		Lz = diff_->createColWeightedLaplacianZ (nx, ny, nz, w_->data);
-	} else {
-		Lx = diff_->createLaplacianX (nx_, ny_, nz_);
-		Ly = diff_->createLaplacianY (nx_, ny_, nz_);
-		Lz = diff_->createLaplacianZ (nx_, ny_, nz_);
-	}
-*/
+
 	if (w_) {
 		Lx = diff_->createGeomWeightedLaplacian (nx_, ny_, nz_, 0, w_->data);
 		Ly = diff_->createGeomWeightedLaplacian (nx_, ny_, nz_, 1, w_->data);
@@ -201,27 +221,25 @@ ADMM_AdaL1TV::solve (size_t maxiter, double tol)
 	return niter;
 }
 
+
 /* Set up adaptive weighting for AdaL1TV */
 // w_j = ( M / ( | d_j | + eps ) )^gamma,  d = [ I, Dx, Dy, Dz ] * guide
-// The two blocks are treated separately:
-//   block 0 (| beta |):                 M1, eps1, gamma0
-//   blocks 1..3 (| Dx, Dy, Dz beta |):  M2, eps2, gamma1
-// eps : lower bound of the effective non-zero elements, also the regularization of the denominator
-//       (the representative value of the zero level).
-// M   : representative value of the effective non-zero elements (given, M > eps).
-// gamma = ln (contrast) / ln (M / eps), so that the weight of a zero level element (x << eps) is
+// eps and M are determined from the guide model (km: eps = km * median of non-zero | beta^guide |):
+//   eps : common to both blocks, the upper limit of the zero level, also the regularization of the denominator
+//   block 0 (| beta |):                 M = M1 (mass-weighted median of the elements > eps), gamma0
+//   blocks 1..3 (| Dx, Dy, Dz beta |):  M = M2 (same for the TV elements), gamma1
+// gamma = ln (contrast) / ln (M / eps), so that the weight of a zero-level element (x << eps) is
 //         (M / eps)^gamma = contrast  when the weight of an element x = M is 1.
 //         contrast = 1: gamma = 0 (no adaptation),  contrast <= 0: gamma = 1.
 void
-ADMM_AdaL1TV::setAdaptiveWeighting (double contrast, double eps1, double eps2, double M1, double M2,
-		const mm_real *guide_model)
+ADMM_AdaL1TV::setAdaptiveWeighting (double contrast, double km, const mm_real *guide_model)
 {
 	if (guide_model->m != n_)
 		throw std::runtime_error ("size of guide model incompatible.");
-	if (eps1 <= 0. || eps2 <= 0.)
-		throw std::runtime_error ("eps1 and eps2 must be positive.");
-	if (M1 <= eps1 || M2 <= eps2)
-		throw std::runtime_error ("M1 and M2 must be larger than eps1 and eps2.");
+	if (contrast < 0.)
+		throw std::runtime_error ("contrast (R) must be >= 0.");
+	if (km <= 0.)
+		throw std::runtime_error ("ratio of percentile of median km must be > 0.");
 
 	if (adap_w_) delete [] adap_w_;
 	adap_w_ = new double [k_ * n_];
@@ -229,10 +247,14 @@ ADMM_AdaL1TV::setAdaptiveWeighting (double contrast, double eps1, double eps2, d
 	/*** d = [ beta; Dx * beta; Dy * beta; Dz * beta ] of the guide ***/
 	mm_real	*d = D_dot_y (guide_model);
 
+	// Evaluate eps, M1 for L1 and M2 for TV
+	double	eps = eval_epsilon (guide_model, km);
+	double	M1, M2;
+	eval_mass_median_of_structure (d, eps, &M1, &M2);
+
 	for (int blk = 0; blk < 2; blk++) {
 		const size_t	first = (blk == 0) ? 0 : n_;
 		const size_t	size = (blk == 0) ? n_ : (k_ - 1) * n_;
-		const double	eps = (blk == 0) ? eps1 : eps2;
 		const double	M = (blk == 0) ? M1 : M2;
 
 		size_t	count = 0;	// number of elements larger than eps (information only)
@@ -266,7 +288,7 @@ ADMM_AdaL1TV::setAdaptiveWeighting (double contrast, double eps1, double eps2, d
 //
 // w is the adaptive weight (w = 1 if setAdaptiveWeighting () was not called, i.e. plain L1TV).
 void
-ADMM_AdaL1TV::exportObjective (FILE *stream)
+ADMM_AdaL1TV::exportObjective (FILE *stream, bool header)
 {
 	if (beta_ == nullptr || X_ == nullptr || f_ == nullptr)
 		throw std::runtime_error ("exportObjective: beta, X or f is not set. Call after solve().");
@@ -300,12 +322,10 @@ ADMM_AdaL1TV::exportObjective (FILE *stream)
 
 	double	total = PenGL + PenDGL;
 
-	fprintf (stream, "# lambda  log10_lambda  residual  PenGL  PenDGL  Pentotal\n");
+	if (header) fprintf (stream, "# lambda  log10_lambda  residual  PenGL  PenDGL  Pentotal\n");
 	fprintf (stream, "%.8e %.8f %.8e %.8e %.8e %.8e\n",
 			lambda_, std::log10 (lambda_), residual, PenGL, PenDGL, total);
 }
-
-
 
 /****** protected/private ******/
 
@@ -423,6 +443,33 @@ ADMM_AdaL1TV::eval_residuals ()
 	}
 
 	return std::max (std::max (d1, d2), d3);
+}
+
+// eps = km * median (|beta^guide|), the median over the non-zero elements.
+// This marks the upper limit of the zero level (km is the ratio to the median).
+double
+ADMM_AdaL1TV::eval_epsilon (const mm_real *guide_model, double km)
+{
+	// Non-zero elements of the guide model |beta|, and sorted in ascending order
+	std::vector <double>	y = sorted_abs_above (guide_model->data, guide_model->m, 0.);
+	// The set contains both the zero level and the structures,
+	// so its median is a scale of the zero level
+	double	c = median (y);
+	return km * c;
+}
+
+// M1, M2: mass-weighted medians of the elements exceeding eps,
+// M1 for the L1 term (beta), M2 for the TV terms (Dx, Dy, Dz of beta).
+// d = [ beta; Dx beta; Dy beta; Dz beta ] with the sensitivity weighting (D_dot_y).
+void
+ADMM_AdaL1TV::eval_mass_median_of_structure (const mm_real *d, double eps, double *M1, double *M2)
+{
+	// L1 block: the first n_ elements
+	std::vector <double>	y1 = sorted_abs_above (d->data, n_, eps);
+	*M1 = mass_median (y1);
+	// TV block: the remaining 3 * n_ elements
+	std::vector <double>	y2 = sorted_abs_above (d->data + n_, 3 * n_, eps);
+	*M2 = mass_median (y2);
 }
 
 // Export adaptive weights to disk for visualization

@@ -50,14 +50,14 @@ public:
 	~ADMM_AdaL1TV ();
 
 	// Set the adaptive weights from the guide model:  w_j = ( M / ( |d_j| + eps ) )^gamma,
-	// d = [ I, Dx, Dy, Dz ] * guide_model.  The block of | beta | (eps1, M1) and the block of | D * beta |
-	// (eps2, M2) are treated separately.
-	//   eps1, eps2 : thresholds of the effective non-zero elements (absolute values; also used as the
-	//                regularization of the denominator)
-	//   M1, M2     : representative values of the effective non-zero elements (M > eps)
-	//   gamma      = ln (contrast) / ln (M / eps)   (contrast = 1: no adaptation, contrast <= 0: gamma = 1)
-	void		setAdaptiveWeighting (double contrast, double eps1, double eps2, double M1, double M2,
-				const mm_real *guide_model);
+	// d = [ I, Dx, Dy, Dz ] * guide_model (sensitivity weighted).
+	// eps and M are determined from the guide model inside this function:
+	//   eps = km * median of the non-zero | beta^guide |  (common to both blocks; the upper limit of the
+	//         zero level, also used as the regularization of the denominator)
+	//   M1  : mass-weighted median of the | beta | elements exceeding eps  (block of | beta |)
+	//   M2  : same for the | D * beta | elements                            (block of the TV terms)
+	//   gamma = ln (contrast) / ln (M / eps)   (contrast = 1: no adaptation, contrast = 0: gamma = 1)
+	void		setAdaptiveWeighting (double contrast, double km, const mm_real *guide_model);
 
 	// Set TV regularization parameters and differential operators
 	void		setTVRegularization (double mu, size_t nx, size_t ny, size_t nz);
@@ -73,7 +73,7 @@ public:
 
 	// Export the evaluation of the objective function at the current model:
 	// misfit and penalty.
-	void		exportObjective (FILE *stream);
+	void		exportObjective (FILE *stream, bool header = false);
 
 protected:
 	// One ADMM iteration
@@ -87,6 +87,11 @@ protected:
 
 	// Evaluate primal and dual residuals
 	double	eval_residuals ();
+
+	// eps = km * median (|beta^guide|), the median over the non-zero elements.
+	double	eval_epsilon (const mm_real *guide_model, double km);
+	// M1, M2: mass-weighted medians of the elements exceeding eps
+	void		eval_mass_median_of_structure (const mm_real *d, double eps, double *M1, double *M2);
 
 	// Export adaptive weights to files
 	void		export_adaptive_weight_ ();

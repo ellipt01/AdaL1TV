@@ -149,7 +149,7 @@ AdaL1TVOpts::addTo (CLI::App &app)
 		"Guide model file name.\n"
 		"If not specified, the -e, -m and -c options are ignored and plain L1TV is performed.")
 		->type_name ("FILE");
-
+/*
 	app.add_option ("-e,--eps", epss_,
 		"Thresholds of the effective non-zero elements: eps1/eps2\n"
 		"(eps1 for |beta|, eps2 for |D beta| of the guide model, absolute values in the units of the model).\n"
@@ -158,7 +158,8 @@ AdaL1TVOpts::addTo (CLI::App &app)
 		->delimiter ('/')
 		->expected (2)
 		->type_name ("EPS1/EPS2");
-
+*/
+/*
 	app.add_option ("-m,--repr", Ms_,
 		"Representative values of the effective non-zero elements: M1/M2\n"
 		"(M1 for |beta|, M2 for |D beta| of the guide model, absolute values in the units of the model).\n"
@@ -166,6 +167,12 @@ AdaL1TVOpts::addTo (CLI::App &app)
 		->delimiter ('/')
 		->expected (2)
 		->type_name ("M1/M2");
+*/
+
+	app.add_option ("-k,--km", km,
+		"Ratio of eps to the median of the non-zero |beta^guide|: eps = km * median [10]")
+		->type_name ("FLOAT")
+		->capture_default_str ();
 
 	app.add_option ("-c,--contrast", contrast, "Contrast ratio R between zero and non-zero grid cells\n"
 		"(weight exponent gamma = ln R / ln (M / eps) for each block; R = 1: no adaptation).\n"
@@ -181,6 +188,7 @@ AdaL1TVOpts::finalize ()
 	CommonOpts::finalize ();
 	lambda = std::pow (10., log10_lambda);
 
+/*
 	if (!guidefn.empty ()) {
 		if (epss_.size () != 2) throw std::runtime_error ("-e eps1/eps2 is required with -g.");
 		if (Ms_.size () != 2) throw std::runtime_error ("-m M1/M2 is required with -g.");
@@ -191,7 +199,9 @@ AdaL1TVOpts::finalize ()
 		if (eps1 <= 0. || eps2 <= 0.) throw std::runtime_error ("-e: eps1 and eps2 must be > 0.");
 		if (M1 <= eps1 || M2 <= eps2) throw std::runtime_error ("-m: M1 and M2 must be larger than eps1 and eps2.");
 	}
-
+*/
+	if (km <= 0.)
+		throw std::runtime_error ("-k: km must be > 0.");
 	if (contrast > 0. && contrast < 1.)
 		throw std::runtime_error ("-c: contrast must be >= 1 (R < 1 would penalize large elements more than zero ones).");
 }

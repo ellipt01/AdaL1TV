@@ -64,7 +64,7 @@ void
 L1L2::solve ()
 {
 	const size_t	m = count_data (opts_.infn);
-	if (m == 0) throw std::runtime_error ("data file empty.");
+	if (m == 0) throw std::runtime_error ("data file not exists or empty.");
 	const size_t	nf = count_fields (opts_.infn);
 	if (nf != 4 && nf != 5) throw std::runtime_error ("invalid data fields (4 or 5 expected)");
 

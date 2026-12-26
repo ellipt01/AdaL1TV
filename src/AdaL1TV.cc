@@ -21,35 +21,6 @@
 #include "L1L2.h"
 #include "AdaL1TV.h"
 
-/****** static functions ******/
-// Store elements that exceed eps (a[i] > eps) in vector, and sorted
-static std::vector <double>
-sorted_abs_above (const double *a, size_t n, double eps = 0.)
-{
-	std::vector <double>	y;
-	for (size_t i = 0; i < n; i++) if (std::fabs (a[i]) > eps) y.push_back (std::fabs (a[i]));
-	std::sort (y.begin (), y.end ());
-	return y;
-}
-
-// Evaluate Median of the sorted y
-static double
-median (const std::vector <double> &y)
-{
-	size_t	n = y.size ();
-	return n % 2 ? y[n / 2] : 0.5 * (y[n / 2 - 1] + y[n / 2]);
-}
-
-// Mass-weighted median of the sorted y
-static double
-mass_median (const std::vector <double> &y)
-{
-	double	half = 0.5 * std::accumulate (y.begin (), y.end (), 0.);
-	size_t	r = 0;
-	for (double cs = 0.; (cs += y[r]) < half; ) r++;
-	return y[r];
-}
-
 /****** public ******/
 
 // Export recovered anomaly and model (+ regularization vector)
@@ -106,7 +77,7 @@ AdaL1TV::start_ADMM (mm_real *f, mm_real *K, double *wd)
 		fclose (fp);
 		if (!guide_model)
 			throw std::runtime_error ("cannot read guide model file " + aopts_.guidefn);
-		a->setAdaptiveWeighting (aopts_.contrast, aopts_.eps1, aopts_.eps2, aopts_.M1, aopts_.M2, guide_model);
+		a->setAdaptiveWeighting (aopts_.contrast, aopts_.km, guide_model);
 		mm_real_free (guide_model);
 	}
 
@@ -146,10 +117,7 @@ AdaL1TV::export_settings (FILE *stream)
 	if (adaptive) {
 		fprintf (stream, "# guide model file name:        %s\n", aopts_.guidefn.c_str ());
 		fprintf (stream, "# penalty contrast:             %.3f\n", aopts_.contrast);
-		fprintf (stream, "# non-zero thresholds:\n");
-		fprintf (stream, "# eps1, eps2:                   %.4e, %.4e\n", aopts_.eps1, aopts_.eps2);
-		fprintf (stream, "# representative values:\n");
-		fprintf (stream, "# M1, M2:                       %.4e, %.4e\n", aopts_.M1, aopts_.M2);
+		fprintf (stream, "# km:                           %.3f\n", aopts_.km);
 	}
 	fprintf (stream, "# verbose mode:                 %s\n", opts_.verbose ? "true" : "false");
 	fprintf (stream, "#################################################################\n");
